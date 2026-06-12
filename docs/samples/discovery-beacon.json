@@ -1,0 +1,20 @@
+// Snapjack discovery beacon: sent as a JSON UDP datagram to multicast 224.0.0.234:44201
+// every `interval` ms (1000). One per node. This is how nodes find each other.
+// Captured from a headless caldera-music node (anonymized as "node-a").
+{
+  "available": true,
+  "data": {
+    "companionPort": 32500,
+    "node": {
+      "addresses": [
+        { "address": "192.168.1.10", "name": "eth0" }
+      ],
+      "uuid": "11111111-1111-1111-1111-111111111111",
+      "version": 1
+    },
+    "port": 1998,
+    "proto": "tcp"
+  },
+  "interval": 1000,
+  "name": "node-a"
+}

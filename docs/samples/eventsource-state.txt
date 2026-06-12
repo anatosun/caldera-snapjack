@@ -1,0 +1,41 @@
+Companion EventSource: the playback-state mirror.
+
+A node subscribes to a peer's state by GET-ting the peer's Companion HTTP server:
+
+    GET /:/eventsource/notifications HTTP/1.1
+    Host: <peer-ip>:32500
+
+The peer responds with a long-lived chunked text/event-stream and pushes its current
+playback state whenever it changes, plus periodic `ping` events. A sink uses the source's
+`event: state` (track key, playQueueID, position) for UI / now-playing; the actual audio still
+arrives as xita PCM (see xita-headers.hex).
+
+Raw response (server to subscriber), chunk framing shown:
+
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Access-Control-Allow-Origin: *
+uWebSockets: 20
+Transfer-Encoding: chunked
+
+180
+event: state
+data: {"buffered":100,"duration":0,"grandparentTitle":"","hasNextTrack":false,"key":"","meshVersion":"2.0.0","parentKey":"","parentThumb":"","parentTitle":"","playQueueID":"","playerIdentifier":"caldera-00000000000000000000000000000000","playerName":"node-b","state":"stopped","time":0,"title":"","type":"track","updateAvailable":false,"version":"1.0.0","volume":100}
+
+16
+event: ping
+data: {}
+
+Example state event while playing (the fields that matter):
+
+event: state
+data: {"key":"/library/metadata/100000","playQueueID":"90000","title":"Example Track",
+       "grandparentTitle":"Example Artist","parentTitle":"Example Album","state":"playing",
+       "time":268570,"duration":428307,"meshVersion":"2.0.0","playerName":"node-b",
+       "volume":72,"type":"track"}
+
+Observed `state` values: stopped, buffering, playing, paused.
+`time` and `duration` are in milliseconds. `key` is a Plex /library/metadata/<id> path.
+`meshVersion` is the mesh protocol version (here "2.0.0").

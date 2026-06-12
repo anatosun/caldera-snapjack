@@ -1,0 +1,70 @@
+xita audio transport: UDP, unicast leader to sink, on a DYNAMICALLY NEGOTIATED port
+(observed 5000 and 9999; the sender uses an ephemeral port). Every packet starts with the
+4-byte magic 0x7a6e6a62 = ASCII "znjb". Byte[4] selects the packet type.
+
+Captured stream (anonymized): 192.168.1.10:49437 -> 192.168.1.20:5000 (node-a leader to node-b
+sink), 44100 Hz, 2 ch, 32-bit float. LiveSender splits each 1024-frame period into 6 packets
+(<=181 frames/packet). Payload sizes seen: 1396 / 1388 B (PCM), 40 B (type 0), 171 B (type 2).
+
+All multi-byte integers are BIG-ENDIAN. Offsets are bytes from the start of the UDP payload.
+
+============================================================================================
+TYPE 0: audio stream config / period header   (payload len 40)
+============================================================================================
+7a6e6a62 00 00 0202 000005c0 0000ac44 00000400 00c6c400 edd66a0f2f603925
+^^^^^^^^ ^^ ^^ ^^^^ ^^^^^^^^ ^^^^^^^^ ^^^^^^^^ ^^^^^^^^ ^^^^^^^^^^^^^^^^
+|        |  |  |    |        |        |        |        +-- 8-byte clock anchor (monotonic/wall ts)
+|        |  |  |    |        |        |        +----------- 0x00c6c400 = starting frame index
+|        |  |  |    |        |        +-------------------- 0x0400 = 1024 = period (frames)
+|        |  |  |    |        +----------------------------- 0x0000ac44 = 44100 = sample rate (Hz)
+|        |  |  |    +-------------------------------------- 0x05c0 = 1472 (max payload / mtu hint?)
+|        |  |  +------------------------------------------- 02 02 = channels=2, sampleFormat=2 (float32?)
+|        |  +---------------------------------------------- flags
+|        +------------------------------------------------- type = 0x00 (config)
++---------------------------------------------------------- magic "znjb"
+
+============================================================================================
+TYPE 1: audio data (PCM)   (payload len 1388 / 1396)
+============================================================================================
+7a6e6a62 01 01 0202 00c6c400 000000aa 00000094 00000000  <...float32 stereo PCM...>
+7a6e6a62 01 00 0202 00c6c4aa 000000ab 00000189 00000000  <...float32 stereo PCM...>
+7a6e6a62 01 00 0202 00c6c555 000000ab 000001ba 00000000  <...float32 stereo PCM...>
+^^^^^^^^ ^^ ^^ ^^^^ ^^^^^^^^ ^^^^^^^^ ^^^^^^^^ ^^^^^^^^
+|        |  |  |    |        |        |        +-- reserved / 0
+|        |  |  |    |        |        +----------- sequence number (monotonic per packet)
+|        |  |  |    |        +-------------------- frames in THIS packet (0xaa=170, 0xab=171...)
+|        |  |  |    +----------------------------- cumulative frame index (== sample clock).
+|        |  |  |                                   Increments by the per-packet frame count, so it
+|        |  |  |                                   ties each packet to an absolute sample position.
+|        |  |  +---------------------------------- 02 02 = channels=2, format=2
+|        |  +------------------------------------- flags: 0x01 = first packet of a period, else 0x00
+|        +---------------------------------------- type = 0x01 (audio data)
++------------------------------------------------- magic "znjb"
+
+  PCM payload = interleaved 32-bit float, L,R,L,R,...  (frames * 2ch * 4B).
+
+============================================================================================
+TYPE 2: metadata (now-playing), TLV-encoded   (payload len 171 in this sample)
+============================================================================================
+7a6e6a62 02 00 0000 00000020 0001 0093  <TLV entries...>
+^^^^^^^^ ^^ ^^ ^^^^ ^^^^^^^^ ^^^^ ^^^^
+magic    |  |  |    |        |    +-- 0x0093 = 147 = total TLV bytes that follow
+         |  |  |    |        +------- 0x0001 = TLV version/count?
+         |  |  |    +---------------- 0x00000020 = 32 ?
+         |  |  +------------------- 0000
+         |  +---------------------- flags
+         +------------------------- type = 0x02 (metadata)
+
+  TLV entry layout: <2-byte tag><2-byte length><value>. Tags observed (values anonymized):
+    0x0001  len 0x28 (40)  "1111111111111111111111111111111111111111"  = Plex PMS machineIdentifier
+    0x0002  len 0x01       0x03
+    0x0010  len ..         "Example Track"              = track title
+    0x0011  len ..         "Example Artist"             = artist (grandparentTitle)
+    0x0012  len ..         "Example Album"              = album  (parentTitle)
+    0x0013  len 0x06       "100001"                     = ratingKey (track)
+    0x0014  len 0x06       "100002"                     = ratingKey (grandparent)
+    0x0015  len 0x06       "100003"                     = ratingKey (parent)
+    0x0020  len 0x04       00 07 02 10
+    0x0021  len 0x04       0x0000d340                   = duration? (54080)
+
+  (Exact semantics of tags 0x0002 / 0x0020 / 0x0021 are not yet confirmed.)

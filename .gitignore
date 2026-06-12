@@ -1,0 +1,9 @@
+# Packet captures are large (PCM audio runs are 100s of MB) — keep them out of git.
+*.pcap
+*.pcapng
+caldera-capture/
+run-*/
+
+# Local analysis scratch
+/tmp/
+*.tmp

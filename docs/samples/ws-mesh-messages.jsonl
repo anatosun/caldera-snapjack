@@ -1,0 +1,32 @@
+// Snapjack mesh control: JSON-over-WebSocket on TCP :1998, path "/".
+// Each line below is one observed message (the real stream has no pretty-spacing).
+// Envelope: {"data":<payload>, "method":<Method>, "sentAt":<epoch-ms float>, "source":<node-uuid>}
+// A single WS TEXT frame (opcode 0x1) may concatenate several JSON objects back-to-back.
+// Node UUIDs here (anonymized): 1111...=node-a (Linux headless), 2222...=node-b.
+
+// handshake on connect
+{"data":{"capabilities":null,"version":"1.0.0"},"method":"Hello","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+
+// a node announces its own state (volume + EQ). SetState/SetNodeState carry the same shape.
+{"data":{"capabilities":null,"equalizer":{"bands":[],"enabled":false,"gain":0.0},"source":"11111111-1111-1111-1111-111111111111","version":"1.0.0","volume":72},"method":"SetNodeState","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+{"data":{"capabilities":null,"equalizer":{"bands":[],"enabled":false,"gain":0.0},"source":"22222222-2222-2222-2222-222222222222","version":"1.0.0","volume":100},"method":"SetState","sentAt":1700000000000.0,"source":"22222222-2222-2222-2222-222222222222"}
+
+// peer list, resent about every 5s (heartbeat). data is the list of known mesh members.
+{"data":[{"addresses":[{"address":"192.168.1.20","name":"eth0"}],"name":"node-b","uuid":"22222222-2222-2222-2222-222222222222"}],"method":"MeshUpdate","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+
+// keepalive
+{"data":"ping"}
+
+// THE GROUPING PRIMITIVE: a source names the set of sinks that should render its audio.
+//   GROUP   = add a sink uuid to the list
+//   UNGROUP = remove it (a source always includes itself as a sink)
+{"data":{"sinks":["11111111-1111-1111-1111-111111111111","22222222-2222-2222-2222-222222222222"],"source":"11111111-1111-1111-1111-111111111111"},"method":"SetSinksForSource","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+{"data":{"sinks":["11111111-1111-1111-1111-111111111111"],"source":"11111111-1111-1111-1111-111111111111"},"method":"SetSinksForSource","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+// inverse direction (node-b becomes the source/leader, node-a becomes a sink):
+{"data":{"sinks":["22222222-2222-2222-2222-222222222222","11111111-1111-1111-1111-111111111111"],"source":"22222222-2222-2222-2222-222222222222"},"method":"SetSinksForSource","sentAt":1700000000000.0,"source":"22222222-2222-2222-2222-222222222222"}
+
+// per-sink volume. data is just {"volume":N}; the TARGET sink is implicit in WHICH
+// point-to-point WS connection the message is sent over. Streamed as the slider is dragged:
+{"data":{"volume":96},"method":"SetSinkVolume","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+{"data":{"volume":90},"method":"SetSinkVolume","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
+{"data":{"volume":72},"method":"SetSinkVolume","sentAt":1700000000000.0,"source":"11111111-1111-1111-1111-111111111111"}
